@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HeteroGS: GPU and DLA on Jetson AGX Orin</title>
+  <style>
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      font-family: "Times New Roman", Times, serif;
+      background: #f8fafc;
+      color: #1f2937
+    }
+
+    .intro {
+      max-width: 980px;
+      margin: 18px auto 0;
+      padding: 0 16px
+    }
+
+    .intro h2 {
+      font-size: 18px;
+      margin: 0 0 6px
+    }
+
+    .intro p {
+      margin: 0 0 6px;
+      font-size: 14px;
+      line-height: 1.55
+    }
+
+    .ctrl {
+      max-width: 980px;
+      margin: 10px auto 0;
+      padding: 0 16px;
+      display: flex;
+      gap: 8px;
+      align-items: center
+    }
+
+    button,
+    select {
+      font: inherit;
+      font-size: 14px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      cursor: pointer
+    }
+
+    .stage {
+      max-width: 980px;
+      margin: 8px auto 24px;
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      display: block
+    }
+
+    .hl {
+      transition: fill .15s, opacity .15s
+    }
+  </style>
+</head>
+
+<body>
+  <div class="ctrl">
+    <button id="play">Pause</button>
+    <button id="reset">Restart</button>
+    <select id="speed">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2×</option>
+    </select>
+  </div>
+
+  <div class="stage">
+    <svg viewBox="180 0 620 465" xmlns="http://www.w3.org/2000/svg" font-family="Times New Roman, Times, serif">
+      <!-- SoC outline -->
+      <rect x="190" y="20" width="590" height="430" rx="14" fill="#f3f4f6" stroke="#9ca3af" stroke-width="2" />
+      <text x="485" y="46" font-size="21" font-weight="700" text-anchor="middle" fill="#374151">NVIDIA Jetson AGX Orin (SoC)</text>
+
+
+      <!-- GPU -->
+      <rect x="400" y="70" width="330" height="250" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+      <text x="565" y="96" font-size="22.5" font-weight="700" text-anchor="middle" fill="#1e3a8a">GPU</text>
+      <g id="sm"></g>
+      <text id="gpuState" x="565" y="306" font-size="27" text-anchor="middle" fill="#1e3a8a"></text>
+
+      <!-- DLA 0 -->
+      <rect x="200" y="70" width="170" height="250" rx="8" fill="#ecfccb" stroke="#65a30d" stroke-width="2" />
+      <text x="285" y="96" font-size="22.5" font-weight="700" text-anchor="middle" fill="#365314">DLA 0</text>
+      <rect id="dla0" x="220" y="120" width="130" height="150" rx="6" fill="#65a30d" class="hl" opacity="0.25" />
+      <text id="dla0t" x="285" y="190" font-size="18" text-anchor="middle" fill="#1a2e05">idle</text>
+
+
+      <!-- Shared memory bus (the wire) -->
+      <rect x="200" y="380" width="560" height="34" rx="6" fill="#fff7ed" stroke="#ea580c" stroke-width="2" />
+      <text x="480" y="436" font-size="19.5" font-weight="700" text-anchor="middle" fill="#9a3412">Shared memory:
+        zero-copy buffer (cuDLA-registered)</text>
+      <g id="slots"></g>wa
+
+      <!-- wires from GPU and DLA into the bus -->
+      <line x1="565" y1="320" x2="565" y2="380" stroke="#ea580c" stroke-width="3" />
+      <line x1="285" y1="320" x2="285" y2="380" stroke="#ea580c" stroke-width="3" />
+      <text x="574" y="368" font-size="24.8" fill="#9a3412">write</text>
+      <text x="292" y="368" font-size="24.8" fill="#9a3412">read</text>
+
+      <!-- activity markers -->
+      <circle id="wpulse" cx="565" cy="380" r="0" fill="#ea580c" opacity="0" />
+      <circle id="rpulse" cx="285" cy="380" r="0" fill="#ea580c" opacity="0" />
+    </svg>
+  </div>
+
+  <script>
+    const N = 8, RATE = 0.5, SLOTS = 8;
+    let t = 0, speed = 1, playing = true, last = null;
+
+    // SM grid inside GPU
+    const sm = document.getElementById('sm');
+    const smRects = [];
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const x = 430 + c * 72, y = 120 + r * 58;
+      const el = document.createElementNS(SVGNS, 'rect');
+      el.setAttribute('x', x); el.setAttribute('y', y);
+      el.setAttribute('width', 58); el.setAttribute('height', 44); el.setAttribute('rx', 4);
+      el.setAttribute('fill', '#93c5fd'); el.setAttribute('class', 'hl');
+      sm.appendChild(el); smRects.push(el);
+    }
+    const slotG = document.getElementById('slots');
+    const slotRects = [];
+    for (let i = 0; i < SLOTS; i++) {
+      const el = document.createElementNS(SVGNS, 'rect');
+      el.setAttribute('x', 230 + i * 66); el.setAttribute('y', 386);
+      el.setAttribute('width', 56); el.setAttribute('height', 22); el.setAttribute('rx', 3);
+      el.setAttribute('fill', '#fed7aa'); el.setAttribute('class', 'hl');
+      slotG.appendChild(el); slotRects.push(el);
+      const tx = document.createElementNS(SVGNS, 'text');
+      tx.setAttribute('x', 258 + i * 66); tx.setAttribute('y', 401);
+      tx.setAttribute('font-size', '20'); tx.setAttribute('font-weight', 'bold'); tx.setAttribute('text-anchor', 'middle');
+      tx.setAttribute('fill', '#7c2d12'); tx.textContent = i;
+      slotG.appendChild(tx);
+    }
+
+    // Schedule: frame k is rasterized on GPU during [k, k+1), written at k+1,
+    // read and super-resolved by DLA 0 during [k+1, k+1.9), composed on GPU after.
+    const frames = [];
+    for (let k = 0; k < N; k++) frames.push({ k, g0: k, w: k + 1, d0: k + 1, d1: k + 1.9 });
+    const END = N + 2.5;
+
+    const gpuState = document.getElementById('gpuState');
+    const dla0 = document.getElementById('dla0');
+    const dla0t = document.getElementById('dla0t');
+    const wp = document.getElementById('wpulse');
+    const rp = document.getElementById('rpulse');
+
+    function render(ts) {
+      if (last === null) last = ts;
+      const dt = (ts - last) / 1000; last = ts;
+      if (playing) { t += dt * speed * RATE; if (t > END) t = 0; }
+
+      // GPU: rasterizing frame floor(t) while t < N
+      const cur = Math.floor(t);
+      const gpuBusy = t < N;
+      smRects.forEach((el, i) => el.setAttribute('fill', gpuBusy ? (Math.floor(t * 8) % 8 === i ? '#2563eb' : '#93c5fd') : '#bfdbfe'));
+      gpuState.textContent = gpuBusy ? 'Culling + Raster #' + cur : 'idle';
+
+      // DLA 0: busy during [d0, d1)
+      const active = frames.find(f => t >= f.d0 && t < f.d1);
+      if (active) {
+        dla0.setAttribute('opacity', '0.95');
+        dla0t.setAttribute('fill', '#ffffff');
+        dla0t.innerHTML = 'SUPER<tspan x="285" dy="24">RESOLUTION</tspan><tspan x="285" dy="24">#' + active.k + '</tspan>';
+      } else {
+        dla0.setAttribute('opacity', '0.25');
+        dla0t.setAttribute('fill', '#1a2e05');
+        dla0t.textContent = 'idle';
+      }
+
+      // Slots: frame k occupies slot k % SLOTS from its write until its read ends
+      slotRects.forEach((el, i) => el.setAttribute('fill', '#fed7aa'));
+      frames.forEach(f => {
+        if (t >= f.w && t < f.d1) slotRects[f.k % SLOTS].setAttribute('fill', t < f.d0 ? '#fb923c' : '#ea580c');
+      });
+
+      // Write and read pulses at the bus
+      const wOn = frames.some(f => t >= f.w && t < f.w + 0.25);
+      const rOn = frames.some(f => t >= f.d0 && t < f.d0 + 0.25);
+      wp.setAttribute('r', wOn ? 10 : 0); wp.setAttribute('opacity', wOn ? 0.8 : 0);
+      rp.setAttribute('r', rOn ? 10 : 0); rp.setAttribute('opacity', rOn ? 0.8 : 0);
+
+      requestAnimationFrame(render);
+    }
+
+    document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; };
+    document.getElementById('reset').onclick = () => { t = 0; };
+    document.getElementById('speed').onchange = e => { speed = parseFloat(e.target.value); };
+    requestAnimationFrame(render);
+  </script>
+</body>
+
+</html>

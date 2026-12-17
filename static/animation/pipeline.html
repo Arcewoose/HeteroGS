@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HeteroGS: GPU-DLA Pipeline</title>
+<style>
+:root{--gpu:#2563eb;--dla:#65a30d;--buf:#ea580c;--cull:#7c3aed;--ink:#1f2937;--line:#e5e7eb;--bg:#f8fafc;--maroon:#7a1f2b}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Times New Roman", Times, serif;background:var(--bg);color:var(--ink)}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:16px 24px 8px}
+.top h1{font-size:20px;margin:0 auto 0 0}
+button,select{font:inherit;font-size:21px;padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 24px 24px}
+@media (max-width:900px){.panels{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+.ptitle{font-size:22.5px;font-weight:700;margin:0 0 8px}
+.lanes{position:relative;height:270px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lane{position:absolute;left:0;right:0;height:80px;border-bottom:1px solid var(--line)}
+.lbl{position:absolute;left:0;top:0;bottom:0;width:96px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:19.5px;font-weight:700;padding:0 8px;background:#fff;z-index:2;border-right:1px solid var(--line)}
+.track{position:absolute;left:96px;right:0;top:0;bottom:0;overflow:hidden}
+.blk{position:absolute;top:16px;height:48px;border-radius:6px;color:#fff;font-size:18px;font-weight:400;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.cull{background:var(--cull)}
+.rast{background:var(--gpu)}
+.sr{background:var(--dla)}
+.bw{background:#c2410c}
+.br{background:#fb923c}
+.bwait{background:#fed7aa;color:#7c2d12}
+.playhead{position:absolute;top:0;bottom:0;width:2px;background:#111827;left:calc(96px + (100% - 96px) * 0.35);z-index:3}
+.ring{display:grid;grid-template-columns:repeat(32,1fr);gap:3px;margin-top:10px}
+.cell{height:14px;border-radius:3px;background:#e5e7eb}
+.cell.on{background:var(--buf)}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Sequential vs. Asynchronous Pipelining</h1>
+  <button id="play">Pause</button>
+  <button id="reset">Restart</button>
+  <select id="speed">
+    <option value="0.5">0.5×</option>
+    <option value="1" selected>1×</option>
+    <option value="2">2×</option>
+  </select>
+</div>
+
+<div class="panels">
+  <div class="panel" id="pA"></div>
+  <div class="panel" id="pS"></div>
+</div>
+
+<script>
+const PX = 80;      // px per time unit
+const N = 12;       // frames shown
+const RATE = 0.5;   // time units per second at 1x
+const W = 32;       // sliding window / ring slots
+
+let speed = 1, playing = true, t = 0, last = null;
+
+function buildPanel(el, mode, title) {
+  el.innerHTML = `
+    <div class="ptitle">${title}</div>
+    <div class="lanes">
+      <div class="lane" style="top:0"><div class="lbl">GPU</div><div class="track gpu"></div></div>
+      <div class="lane" style="top:90px"><div class="lbl">Shared<br>buffer</div><div class="track buf"></div></div>
+      <div class="lane" style="top:180px"><div class="lbl">DLA</div><div class="track dla"></div></div>
+      <div class="playhead"></div>
+    </div>
+    <div class="ring"></div>`;
+  const ring = el.querySelector('.ring');
+  const cells = [];
+  for (let i = 0; i < W; i++) {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    ring.appendChild(c);
+    cells.push(c);
+  }
+  return {
+    mode,
+    gpu: el.querySelector('.gpu'),
+    dla: el.querySelector('.dla'),
+    buf: el.querySelector('.buf'),
+    cells
+  };
+}
+
+function sched(mode) {
+  const out = { gpu: [], dla: [], buf: [], frames: [] };
+  for (let k = 0; k < N; k++) {
+    const g0 = mode === 'async' ? 1.15 * k : 2.15 * k;
+    const d0 = mode === 'async' ? 1.15 * (k + 1) : 2.15 * k + 1.15;
+    out.gpu.push({ k, s: g0, e: g0 + 0.25, kind: 'cull' });
+    out.gpu.push({ k, s: g0 + 0.25, e: g0 + 1.15, kind: 'rast' });
+    out.dla.push({ k, s: d0, e: d0 + 0.9 });
+    out.buf.push({ k, s: g0 + 0.9, e: g0 + 1.15, kind: 'w' });   // GPU writes the frame
+    out.buf.push({ k, s: g0 + 1.15, e: d0, kind: 'wait' });       // frame waits in the slot
+    out.buf.push({ k, s: d0, e: d0 + 0.9, kind: 'r' });        // DLA reads the same memory
+    out.frames.push({ g0, d0 });
+  }
+  out.end = Math.max(...out.dla.map(b => b.e));
+  return out;
+}
+
+function blk(cls, s, e, label, tw, x0) {
+  const left = x0 + (s - t) * PX;
+  const width = (e - s) * PX - 3;
+  if (left + width < -10 || left > tw + 10) return '';
+  return `<div class="blk ${cls}" style="left:${left}px;width:${width}px">${label}</div>`;
+}
+
+function draw(p, S) {
+  const tw = p.gpu.clientWidth;
+  const x0 = tw * 0.35;
+  p.gpu.innerHTML = S.gpu.map(b => b.kind === 'cull'
+    ? blk('cull', b.s, b.e, 'Cull', tw, x0)
+    : blk('rast', b.s, b.e, 'Raster #' + b.k, tw, x0)).join('');
+  p.dla.innerHTML = S.dla.map(b => blk('sr', b.s, b.e, 'SR #' + b.k, tw, x0)).join('');
+  p.buf.innerHTML = S.buf.map(b => {
+    if (b.kind === 'w') return blk('bw', b.s, b.e, 'W', tw, x0);
+    if (b.kind === 'r') return blk('br', b.s, b.e, 'Read #' + b.k, tw, x0);
+    return blk('bwait', b.s, b.e, 'slot #' + b.k, tw, x0);
+  }).join('');
+  const occ = new Array(W).fill(false);
+  S.frames.forEach((f, k) => { if (t >= f.g0 + 1 && t < f.d0 + 0.9) occ[k % W] = true; });
+  p.cells.forEach((c, i) => c.classList.toggle('on', occ[i]));
+}
+
+const pA = buildPanel(document.getElementById('pA'), 'async', 'Asynchronous (HeteroGS)');
+const pS = buildPanel(document.getElementById('pS'), 'seq', 'Sequential');
+const SA = sched('async');
+const SS = sched('seq');
+const END = Math.max(SA.end, SS.end);
+
+function render(ts) {
+  if (last === null) last = ts;
+  const dt = (ts - last) / 1000;
+  last = ts;
+  if (playing) {
+    t += dt * speed * RATE;
+    if (t > END + 1.5) t = 0;
+  }
+  draw(pA, SA);
+  draw(pS, SS);
+  requestAnimationFrame(render);
+}
+
+document.getElementById('play').onclick = e => {
+  playing = !playing;
+  e.target.textContent = playing ? 'Pause' : 'Play';
+};
+document.getElementById('reset').onclick = () => { t = 0; };
+document.getElementById('speed').onchange = e => { speed = parseFloat(e.target.value); };
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

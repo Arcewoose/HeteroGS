@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="description"
+    content="HeteroGS: Heterogeneous GPU-DLA Acceleration for Real-Time 3D Gaussian Splatting on Edge Devices (WACV 2027).">
+  <meta name="keywords" content="3D Gaussian Splatting, Jetson AGX Orin, DLA, edge AI, real-time rendering">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HeteroGS: Heterogeneous GPU-DLA Acceleration for Real-Time 3D Gaussian Splatting</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans" rel="stylesheet">
+  <style>
+    body,
+    .title {
+      font-family: 'Google Sans', sans-serif;
+    }
+
+    .section .content p:not(.title):not(.subtitle):not(.stat-num),
+    .section .content li {
+      font-size: 1rem !important;
+    }
+
+    .section .figure-block p.is-size-6 {
+      font-size: 1rem !important;
+    }
+
+    .publication-title {
+      font-size: 2.6rem;
+    }
+
+    .figure-block img {
+      border-radius: 6px;
+    }
+
+    .stat-num {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 2.6rem;
+      font-weight: 700;
+      color: #77222D;
+    }
+
+    .section-label {
+      color: #1E2761;
+    }
+
+    .cmp {
+      position: relative;
+      max-width: 614px;
+      margin: 0 auto;
+      overflow: hidden;
+      user-select: none;
+      border-radius: 6px;
+    }
+
+    .cmp img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .cmp .top {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 50% 0 0);
+    }
+
+    .cmp .divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      background: #fff;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .cmp input[type=range] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: ew-resize;
+      margin: 0;
+    }
+
+    .cmp .tag {
+      position: absolute;
+      bottom: 8px;
+      background: rgba(0, 0, 0, .7);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .method-img {
+      display: block;
+      width: 900px;
+      max-width: 100%;
+      height: 400px;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+
+<body>
+
+  <section class="hero">
+    <div class="hero-body">
+      <div class="container has-text-centered">
+        <h1 class="title is-1 publication-title"><span style="color: #16a34a;">HeteroGS</span>: Heterogeneous GPU-DLA
+          Acceleration for Real-Time 3D Gaussian
+          Splatting on Edge Devices</h1>
+
+        <p class="subtitle is-3 has-text-weight-semibold mt-3">WACV 2027(Oral&Poster)</p>
+        <div class="is-size-4 has-text-weight-regular">
+          <p>Sewoong Park<sup>1</sup>, Geonhui Lee<sup>2</sup>, Yaesop Lee*</p>
+          <p class="is-size-5">Kwangwoon University, Seoul, Republic of Korea</p>
+        </div>
+        <div class="buttons is-centered mt-4">
+          <a class="button is-dark is-rounded" href="https://arxiv.org/abs/2612.14477"><span class="icon"><i
+                class="fas fa-file-pdf"></i></span><span>Paper (arXiv)</span></a>
+          <span class="button is-dark is-rounded" disabled><span class="icon"><i
+                class="fab fa-github"></i></span><span>Code (coming soon)</span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container is-max-desktop content">
+      <h2 class="title is-3">Abstract</h2>
+      <p>
+        3D Gaussian Splatting (3DGS) represents 3D scenes using millions of explicit Gaussian primitives, enabling
+        high-quality real-time novel view synthesis with superior efficiency compared to NeRF-based approaches. Despite
+        its effectiveness, deploying 3DGS on resource-constrained embedded platforms remains challenging. A major
+        bottleneck arises during rasterization, where sequential alpha-blending operations must be performed across all
+        pixels covered by projected Gaussian primitives, resulting in substantial memory bandwidth consumption and pixel
+        processing overhead that hinder real-time performance. To address this challenge, we propose a heterogeneous
+        GPU–Deep Learning Accelerator (DLA) pipeline for real-time 3DGS on embedded platforms. The proposed framework
+        reduces rasterization workload through low-resolution rendering while preserving image quality using
+        asynchronous DLA-based super-resolution. To further improve execution efficiency, we introduce low-level
+        renderer optimizations that reduce framework overhead, improve memory utilization, and enable efficient overlap
+        between rendering and super-resolution inference. Furthermore, zero-copy memory binding and asynchronous
+        pipelining minimize communication overhead and maximize hardware utilization across the GPU and DLA.
+        Experimental results on an NVIDIA Jetson AGX Orin demonstrate that our method outperforms LightGaussian, a
+        representative optimization-based 3DGS acceleration method, by up to 2.76× in rendering throughput while
+        maintaining comparable rendering quality
+      </p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 section-label has-text-centered has-text-weight-bold">Method</h2>
+      <h3 class="title is-4 has-text-centered" style="margin-top: 48px; margin-bottom: -24px;">Pipeline Overview</h3>
+      <div class="figure-block has-text-centered">
+        <img class="method-img" src="static/images/fig1.jpg" alt="HeteroGS system overview">
+      </div>
+      <div class="content mt-5">
+        <p class="is-size-4 has-text-weight-bold" style="font-size: 1.25rem !important;">Design for Workload Optimization</p>
+        <ol>
+          <li class="is-size-6"><b>Joint Spatial-Opacity Culling</b> removes Gaussians that are off-screen or nearly
+            transparent before
+            rasterization.</li>
+          <li class="is-size-6"><b> Super-Resolution on the DLA</b> lowers the GPU
+            load and moves
+            the upscaling to a separate engine.</li>
+          <li class="is-size-6"><b>Buffer Synchronization</b> keep the two engines in step
+            without copying
+            frames.</li>
+        </ol>
+      </div>
+      <div class="content has-text-centered mt-5 figure-block">
+        <img class="method-img" src="static/images/fig4_600dpi.png" alt="Asynchronous frame pipelining"
+          style="width: 765px; height: 340px;">
+        <p class="is-size-6">The GPU rasterizes frame N while the DLA runs super-resolution on frame N-1.</p>
+      </div>
+      <div class="columns is-vcentered mt-5 figure-block">
+        <div class="column content">
+          <h2 class="title is-3">Heterogeneous Architecture</h2>
+          <p class="is-size-6"><a href="https://developer.nvidia.com/deep-learning-accelerator" target="_blank"
+              rel="noopener noreferrer">Explanation of NVIDIA DLA </a></p>
+          <p>The Deep Learning Accelerator (DLA) is a dedicated neural-network inference engine on the NVIDIA Jetson AGX
+            Series.
+            Layers it does not support fall back to the GPU, which adds synchronization stalls.</p>
+          <p>In HeteroGS, the GPU rasterizes at 0.5&times; resolution, the frame is written to a buffer that both
+            engines can address, and the DLA runs the network on it.</p>
+        </div>
+        <div class="column">
+          <iframe src="static/animation/hw_pipeline.html" title="HeteroGS GPU, DLA and shared memory diagram"
+            style="width:100%;height:375px;border:0;border-radius:10px;background:#fff;"></iframe>
+          <p class="is-size-6 has-text-left">The data flow of our shared-memory pipeline (conceptual).<br>
+            <span style="display:inline-block;margin-top:6px;font-size:0.8em;">
+              <span
+                style="display:inline-block;width:14px;height:14px;background:#2563eb;border-radius:3px;vertical-align:middle;"></span>
+              GPU rasterization + culling<br>
+              <span
+                style="display:inline-block;width:14px;height:14px;background:#65a30d;border-radius:3px;vertical-align:middle;"></span>
+              DLA super-resolution (INT8)<br>
+              <span
+                style="display:inline-block;width:14px;height:14px;background:#ea580c;border-radius:3px;vertical-align:middle;"></span>
+              frame moving through shared memory
+            </span>
+          </p>
+        </div>
+      </div>
+      <div class="figure-block mt-5">
+        <iframe src="static/animation/pipeline.html" title="HeteroGS GPU-DLA pipeline animation"
+          style="width:100%;height:430px;border:0;border-radius:10px;background:#fff;"></iframe>
+        <p class="is-size-6 has-text-centered">Asynchronous vs. sequential schedule (conceptual).<br>
+          <span
+            style="display:inline-block;background:#7c3aed;color:#fff;padding:1px 7px;border-radius:4px;font-size:0.95rem;vertical-align:middle;">Cu</span>:
+          culling,
+          <span
+            style="display:inline-block;background:#ea580c;color:#fff;padding:1px 7px;border-radius:4px;font-size:0.95rem;vertical-align:middle;">W</span>:
+          Write,
+          <span
+            style="display:inline-block;background:#65a30d;color:#fff;padding:1px 7px;border-radius:4px;font-size:0.95rem;vertical-align:middle;">SR</span>:
+          SuperResolution.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container is-max-desktop">
+      <h2 class="title is-3 section-label has-text-centered has-text-weight-bold">Results</h2>
+      <h3 class="title is-4 has-text-centered mt-5 mb-3">Throughput &amp; Rendering Quality</h3>
+      <div class="figure-block has-text-centered">
+        <img src="static/images/table2_600dpi.png" alt="Table 2: quantitative comparison on Jetson AGX Orin"
+          style="max-width: 1000px;">
+        <p class="is-size-6">Table 2. Quantitative comparison on Jetson AGX Orin.</p>
+      </div>
+      <div class="columns has-text-centered mt-5">
+        <div class="column">
+          <p class="stat-num">2.76&times;</p>
+          <p class="is-size-5">FPS vs. LightGaussian[2] on Deep Blending[8]</p>
+        </div>
+        <div class="column">
+          <p class="stat-num">34&times;</p>
+          <p class="is-size-5">Less SR power: 0.75 W on DLA vs. 25.44 W on GPU</p>
+        </div>
+      </div>
+      <h3 class="title is-4 has-text-centered mt-6 mb-3">Energy Efficiency</h3>
+      <div class="figure-block has-text-centered mt-5">
+        <img src="static/images/table4_600dpi.png" alt="Table 4: efficiency comparison" style="max-width: 800px;">
+        <p class="is-size-6">Table 4. Efficiency comparison. FPS per watt rises from 1.39 to 2.99.</p>
+      </div>
+      <h3 class="title is-4 has-text-centered mt-6 mb-3">Qualitative Comparison</h3>
+      <div class="figure-block has-text-centered mt-5">
+        <div class="cmp" id="cmp">
+          <img src="static/images/cmp_ours_tt.jpg" alt="Ours on Tanks and Temples Train">
+          <div class="top"><img src="static/images/cmp_3dgs_tt.jpg" alt="3DGS on Tanks and Temples Train"></div>
+          <div class="divider"></div>
+          <span class="tag" style="left:8px;">3DGS</span>
+          <span class="tag" style="right:8px;">Ours</span>
+          <input type="range" min="0" max="100" value="50" aria-label="Drag to compare">
+        </div>
+        <p class="is-size-6">Drag to compare 3DGS[1] and Ours on Tanks and Temples(Train)[13].</p>
+      </div>
+      <div class="figure-block has-text-centered mt-5">
+        <img src="static/images/fig6.jpg" alt="Qualitative comparison" style="max-width: 1000px;">
+        <p class="is-size-6">Qualitative comparison.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="BibTeX">
+    <div class="container is-max-desktop content">
+      <h2 class="title">BibTeX</h2>
+      <pre><code>@misc{park2026heterogsheterogeneousgpudla,
+      title={HeteroGS : Heterogeneous GPU-DLA Acceleration for Real-Time 3D Gaussian Splatting on Edge Devices}, 
+      author={Sewoong Park and Geonhui Lee and Yaesop Lee},
+      year={2026},
+      eprint={2612.14477},
+      archivePrefix={arXiv},
+      primaryClass={cs.AI},
+      url={https://arxiv.org/abs/2612.14477}, 
+}</code></pre>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="content has-text-centered">
+      <p>Contact: (add before publishing)</p>
+      <p class="is-size-7">This page template is adapted from the <a href="https://nerfies.github.io">Nerfies</a>
+        project page, licensed under <a href="http://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var c = document.getElementById('cmp'); if (!c) return;
+      var top = c.querySelector('.top'), line = c.querySelector('.divider'), r = c.querySelector('input');
+      function set(v) { top.style.clipPath = 'inset(0 ' + (100 - v) + '% 0 0)'; line.style.left = v + '%'; }
+      r.addEventListener('input', function () { set(+r.value); });
+      set(50);
+    })();
+  </script>
+</body>
+
+</html>
