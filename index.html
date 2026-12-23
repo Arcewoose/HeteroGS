@@ -80,6 +80,48 @@
       color: #77222D;
     }
 
+    .slide-table {
+      width: 100%;
+      max-width: 680px;
+      margin: 1.5rem auto;
+      border-collapse: collapse;
+      border-top: 2px solid #1f2937;
+      border-bottom: 2px solid #1f2937;
+      font-size: 1.05rem;
+    }
+
+    .slide-table th,
+    .slide-table td {
+      padding: 8px 14px;
+      text-align: center;
+    }
+
+    .slide-table th:first-child,
+    .slide-table td:first-child {
+      text-align: left;
+    }
+
+    .slide-table thead th {
+      border-bottom: 1px solid #1f2937;
+      font-weight: 600;
+    }
+
+    .energy-summary-box {
+      max-width: 760px;
+      margin: 2rem auto 0;
+      padding: 1.5rem 2rem;
+      border: 1px solid #d6c2c5;
+      border-radius: 14px;
+      background: #fff;
+    }
+
+    .energy-summary-num {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #77222D;
+    }
+
     .section-label {
       color: #1E2761;
     }
@@ -289,6 +331,67 @@
       </div>
       -->
       <h3 class="title is-4 has-text-centered mt-6 mb-3">Energy Efficiency</h3>
+      <table class="slide-table">
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>FPS&uarr;</th>
+            <th>PWR.(W)&darr;</th>
+            <th>FPS/W&uarr;</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Ours (1.0&times;)</td>
+            <td>54.0</td>
+            <td>38.77</td>
+            <td>1.39</td>
+          </tr>
+          <tr>
+            <td><b>Ours (0.5&times; + DLA SR)</b></td>
+            <td><b>107.9</b></td>
+            <td><b>36.09</b></td>
+            <td><b>2.99</b></td>
+          </tr>
+        </tbody>
+      </table>
+      <table class="slide-table">
+        <thead>
+          <tr>
+            <th>Metrics</th>
+            <th>PyTorch (Ref.)</th>
+            <th>Ours (Low-level)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Avg. Power Reduction</td>
+            <td>Baseline</td>
+            <td><b>32.1%</b></td>
+          </tr>
+          <tr>
+            <td>Energy Efficiency (J/frame)</td>
+            <td>1.0&times;</td>
+            <td><b>1.5&times; Improvement</b></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="energy-summary-box">
+        <div class="columns is-multiline has-text-centered">
+          <div class="column is-half">
+            <span class="energy-summary-num">&times;2</span> <span class="is-size-5">FPS throughput</span>
+          </div>
+          <div class="column is-half">
+            <span class="is-size-5">Efficiency per watt: </span><span class="energy-summary-num">115%</span>
+          </div>
+          <div class="column is-half">
+            <span class="is-size-5">power drops </span><span class="energy-summary-num">7%</span>
+          </div>
+          <div class="column is-half">
+            <span class="is-size-5">Power Reduction: </span><span class="energy-summary-num">32%</span>
+          </div>
+        </div>
+      </div>
       <div class="figure-block has-text-centered mt-5">
         <img src="static/images/table4_600dpi.png" alt="Table 4: efficiency comparison" style="max-width: 800px;">
         <p class="is-size-6">Table 4. Efficiency comparison. FPS per watt rises from 1.39 to 2.99.</p>
